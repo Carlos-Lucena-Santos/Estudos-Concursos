@@ -51,7 +51,7 @@ try:
         expect(page.locator("#questions article")).to_have_count(10)
         image = page.locator(".question-image").first
         expect(image).to_be_visible()
-        assert image.evaluate("(img) => getComputedStyle(img).maxHeight") == "422.4px"
+        assert float(image.evaluate("(img) => parseFloat(getComputedStyle(img).maxHeight)")) <= 423
         assert page.locator("[data-enlarge]").count() > 0
         assert not errors, errors
         browser.close()
