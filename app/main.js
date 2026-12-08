@@ -63,7 +63,7 @@ function subjects(){
 function openSubject(id){
  const collection=classifiedCollection(state,publicCatalog);
  const question=filteredQuestions(collection,{subjectId:id})[0];
- questionNavigation={contestId:question?.contestIds?.[0]||'',exam:question?examKey(question):'',disciplineId:question?.disciplineId||'',subjectId:id,status:''};
+ questionNavigation={contestId:question?.contestIds?.[0]||'',exam:question?'*':'',disciplineId:question?.disciplineId||'',subjectId:id,status:''};
  selectedSubject='';page=4;render();
 }
 const examKey=q=>`${q.year}/${q.semester}`;
@@ -79,9 +79,9 @@ function renderQuestionNavigation(){
  if(nc.contestId){
   const related=all.filter(q=>(q.contestIds||[]).includes(nc.contestId));
   const exams=[...new Set(related.map(examKey))].sort((a,b)=>b.localeCompare(a,'pt-BR',{numeric:true}));
-  html+='<h2>2. Provas disponíveis</h2><div class="navigation-choices">'+exams.map(key=>button(key,'qexam',key,nc.exam===key)).join('')+'</div>';
+  html+='<h2>2. Provas disponíveis</h2><div class="navigation-choices">'+button('Todas as provas','qexam','*',nc.exam==='*')+exams.map(key=>button(key,'qexam',key,nc.exam===key)).join('')+'</div>';
   if(nc.exam){
-   const examQuestions=related.filter(q=>examKey(q)===nc.exam);
+   const examQuestions=related.filter(q=>nc.exam==='*'||examKey(q)===nc.exam);
    const disciplines=state.disciplines.filter(dis=>examQuestions.some(q=>q.disciplineId===dis.id));
    html+='<h2>3. Matérias</h2><div class="navigation-choices">'+disciplines.map(dis=>button(dis.name,'qdiscipline',dis.id,nc.disciplineId===dis.id)).join('')+'</div>';
    if(nc.disciplineId){
@@ -107,7 +107,7 @@ function questions(){
  if(!output||!summary)return;
  if(!n.contestId||!n.exam||!n.disciplineId){summary.textContent='Selecione concurso, prova e matéria para visualizar as questões.';output.innerHTML='';return;}
  const f={contestId:n.contestId,disciplineId:n.disciplineId,subjectId:n.subjectId,status:n.status};
- const found=filteredQuestions(collection,f).filter(q=>examKey(q)===n.exam);
+ const found=filteredQuestions(collection,f).filter(q=>n.exam==='*'||examKey(q)===n.exam);
  summary.textContent=`${found.length} questões encontradas${n.subjectId?' para o assunto selecionado':' em todos os assuntos da matéria'}.`;
  output.innerHTML=found.map(q=>entry(`Questão ${q.number} • ${q.year}/${q.semester}`,`<p><b>${esc(q.id)}</b> • ${esc(q.institution)} ${q.demo?'• Demonstração':''}</p>${thematicHTML(q,collection)}<details><summary>Classificação original — referência histórica</summary><p>${esc(name('subjects',q.subjectId))} • ${esc(q.theme)} • ${esc(q.classification||'pendente de revisão')}</p><pre>${esc(q.observations)}</pre>${q.reviewRequired?'<p class="badge">Revisão necessária na classificação original</p>':''}<p>Grupo original: ${esc(q.originalClassification||'não informado')}</p></details><p>Página ${esc(clippings.get(q.id)?.page||q.page||'não informada')} • ${esc(q.source||'')}</p>${clippingHTML(q)}<button data-attempt="${esc(q.id)}">Registrar tentativa no Diário</button>${!clippings.has(q.id)&&pdfUrl(q.pdfUrl)?`<a href="${esc(pdfUrl(q.pdfUrl))}#page=${Math.max(1,Number(q.page)||1)}" target="_blank" rel="noopener noreferrer">Abrir documento autorizado</a>`:(clippings.has(q.id)?'':'<small>PDF não vinculado. Selecione um documento pessoal no caderno.</small>')}`)).join('')||'<p>Nenhuma questão corresponde à seleção.</p>';
 }
