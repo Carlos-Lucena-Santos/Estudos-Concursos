@@ -21,7 +21,7 @@ function download(file,body,type='application/json'){const url=URL.createObjectU
 function pdfUrl(v){try{const u=new URL(v);return ['https:','http:'].includes(u.protocol)?u.href:null;}catch{return null;}}
 function entry(title,body){return `<article><h2>${esc(title)}</h2>${body}</article>`;}
 function render(){
- $('#nav').innerHTML=pages.map((p,i)=>`<button data-page="${i}" ${i===page?'aria-current="page"':''}>${p}</button>`).join('');
+ $('#nav').innerHTML=pages.map((p,i)=>({p,i})).filter(({i})=>![1,2,3].includes(i)).map(({p,i})=>`<button data-page="${i}" ${i===page?'aria-current="page"':''}>${p}</button>`).join('');
  let html=`<h1>${pages[page]}</h1>`;
  if(page===0){const attempts=state.questions.map(q=>chronological(state.attempts.filter(a=>a.questionId===q.id))[0]);const resolved=attempts.filter(x=>x?.status==='resolvida').length;html+=select('activeContest','Concurso selecionado',state.contests,true)+select('activeDiscipline','Disciplina em estudo',state.disciplines,true)+'<div id="dashboard"></div>';setTimeout(()=>{$('[name=activeContest]').onchange=dashboard;$('[name=activeDiscipline]').onchange=dashboard;dashboard();},0);}
  if(page===1||page===2){const c=page===1?'contests':'disciplines';html+=state[c].map(x=>entry(x.name,`<p>${esc(x.notice?`Edital ${x.notice} • referência informada; PDF do edital não incluído`:'Biblioteca compartilhada')}</p>${x.demo?'<span class="badge">Demonstração</span>':''}`)).join('');html+=form('entity',input('name','Nome','text',true)+(page===1?input('notice','Edital')+input('institution','Instituição')+input('campus','Campus')+input('course','Curso')+input('entry','Ingresso'):''),'Cadastrar');}
