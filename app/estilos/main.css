@@ -65,3 +65,57 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
  .empty-state{padding:26px 12px}
  .result-item{padding:13px}
 }
+
+/* V0.5 Etapa 2: tela individual e anotações de resolução. */
+[hidden]{display:none!important}
+.question-view .question-detail{padding:22px 28px}
+.question-heading h1{font-size:1.5rem;margin:0 0 6px}
+.question-heading p{font-size:.94rem;color:#645775;margin:0 0 12px}
+.question-actions{display:flex;align-items:center;gap:10px;margin:14px 0}
+.question-actions button[aria-pressed=true]{border-color:#7650b7;background:#ece3fb;color:#3e1b76}
+.question-view .question-original{margin:12px 0}
+.question-view .question-original a{display:inline-block;margin:6px 8px 6px 0}
+.my-annotations{border:1px solid #d9cbef;border-radius:12px;background:white;margin:20px 0;overflow:hidden}
+.my-annotations>summary{cursor:pointer;font-size:1.08rem;font-weight:700;color:#3c2075;background:#f4f0fc;padding:14px 18px}
+.my-annotations>summary:hover{background:#eae2f9}
+.history-count{font-size:.8rem;font-weight:400;color:#6a5a82;margin-left:12px}
+.question-attempt{border:0;box-shadow:none;margin:0;padding:18px}
+.question-attempt .notes-field{font-weight:650}
+.question-attempt textarea{display:block;margin-top:8px;font-weight:400;min-height:94px;resize:vertical}
+.question-attempt fieldset{border:0;border-top:1px solid #eee8f7;margin:13px 0 0;padding:12px 0 0;min-width:0}
+.question-attempt legend{font-weight:650;padding:0 8px 0 0}
+.time-mode,.inline-options{display:flex;gap:7px 16px;flex-wrap:wrap;align-items:center}
+.time-mode label,.inline-options label{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;font-weight:400;padding:3px 0;margin:0}
+.time-mode input,.inline-options input{accent-color:#6933b3}
+.compact-clock{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:8px}
+.compact-clock output{font-size:1.25rem;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.2;color:#3c2075}
+.compact-clock span{font-size:.82rem;color:#75688a;margin:0 5px}
+.compact-clock button{padding:5px 11px;margin:0;font-size:.84rem}
+.compact-clock button:disabled{opacity:.48;cursor:not-allowed}
+.manual-time{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:8px}
+.manual-time label{flex:1 1 195px;font-size:.85rem;margin:0}
+.manual-time input{display:block;margin-top:4px}
+.save-attempt{border-top:1px solid #eee8f7;margin-top:16px;padding-top:12px}
+.save-attempt h2{font-size:1rem;margin:0 0 8px}
+.save-attempt small{display:block;margin-top:4px}
+.attempt-history{border-top:1px solid #e6dff1;margin:0;padding:14px 18px}
+.attempt-history>summary{cursor:pointer;font-weight:650;color:#54328d}
+.history-entry{padding:12px 0;border-top:1px solid #eee8f7}
+.history-entry:first-of-type{margin-top:12px}
+.history-entry strong{font-size:.9rem;color:#3f2c5f}
+.history-entry p{margin:5px 0;font-size:.87rem;color:#655978}
+.history-entry pre{border-left:3px solid #d7c6f0;padding:7px 12px;margin:8px 0;background:#fbf9ff;font-size:.9rem}
+.question-view nav.question-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 0 0;background:transparent;border:0;color:#6b5687}
+.question-pager span{flex:1;text-align:center;font-size:.88rem}
+.question-pager span:first-child{text-align:left}
+.question-pager span:last-child{text-align:right}
+.question-pager a{text-decoration:none;font-weight:650}
+@media(max-width:720px){
+ .question-view .question-detail{padding:14px}
+ .question-heading h1{font-size:1.25rem}
+ .question-view nav.question-pager{display:flex;overflow:visible}
+ .compact-clock{gap:6px}
+ .compact-clock span{flex-basis:100%;margin:0}
+ .question-attempt{padding:14px}
+ .my-annotations>summary{padding:12px}
+}

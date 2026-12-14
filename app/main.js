@@ -1,4 +1,5 @@
 import {buscarQuestoes,provasDisponiveis} from './servicos/busca.js';
+import {montarTentativa,formatarTempo} from './servicos/tentativas.js';
 import {classifiedCollection} from './servicos/acervo.js';
 import {confirmedSubjectIds,thematicSummary} from './servicos/tematica.js';
 import {loadClippings,clippingURL} from './servicos/recortes.js';
@@ -9,7 +10,28 @@ const pages=['Início','Concursos','Disciplinas','Assuntos','Questões','Caderno
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state,publicCatalog=null,page=0,editing=null,selectedSubject='',clippings=new Map(),pendingAttempt='',questionFilters={};
 let studyQuery='',studyFilters={prova:'',materia:'',assunto:''},searched=false;
-const questionViewId=new URLSearchParams(window.location.search).get('questao');
+const questionParams=new URLSearchParams(window.location.search);
+const questionViewId=questionParams.get('questao');
+let timer={phase:'idle',startedAt:null,endedAt:null,accumulated:0,segmentStarted:0,pauseStarted:0,pauseMs:0,pauseCount:0};
+let timerInterval=null;
+function timerElapsed(){return timer.accumulated+(timer.phase==='running'?Math.max(0,Date.now()-timer.segmentStarted):0);}
+function timerPauseSeconds(){return Math.round((timer.pauseMs+(timer.phase==='paused'?Date.now()-timer.pauseStarted:0))/1000);}
+function timerStart(){if(timer.phase==='idle'||timer.phase==='ended'){timer={phase:'running',startedAt:new Date().toISOString(),endedAt:null,accumulated:0,segmentStarted:Date.now(),pauseStarted:0,pauseMs:0,pauseCount:0};}
+ else if(timer.phase==='paused'){timer.pauseMs+=Date.now()-timer.pauseStarted;timer.segmentStarted=Date.now();timer.phase='running';}
+ showTimer();}
+function timerPause(){if(timer.phase!=='running')return;timer.accumulated=timerElapsed();timer.pauseStarted=Date.now();timer.pauseCount++;timer.phase='paused';showTimer();}
+function timerEnd(){if(!['paused','running'].includes(timer.phase))return;if(timer.phase==='running')timer.accumulated=timerElapsed();else timer.pauseMs+=Date.now()-timer.pauseStarted;timer.endedAt=new Date().toISOString();timer.phase='ended';showTimer();}
+function showTimer(){
+ const counter=$('#timer-counter'),phase=$('#timer-phase');if(!counter)return;
+ counter.textContent=formatarTempo(Math.floor(timerElapsed()/1000));
+ phase.textContent=({idle:'Não iniciado',running:'Em andamento',paused:'Pausado',ended:'Encerrado'})[timer.phase];
+ const start=$('[data-timer="start"]'),pause=$('[data-timer="pause"]'),end=$('[data-timer="end"]'),reset=$('[data-timer="reset"]');
+ if(start){start.hidden=timer.phase==='running'||timer.phase==='ended';start.textContent=timer.phase==='paused'?'Retomar':'Iniciar';}
+ if(pause)pause.hidden=timer.phase!=='running';
+ if(end)end.disabled=!['running','paused'].includes(timer.phase);
+ if(reset)reset.hidden=timer.phase==='idle';
+}
+
 const statuses=['não iniciada','estudando','resolvida','revisar'];
 const opts=(arr,empty=true)=>`${empty?'<option value="">Todos / não informado</option>':''}${arr.map(x=>`<option value="${esc(typeof x==='string'?x:x.id)}">${esc(typeof x==='string'?x:x.name||`Questão ${x.number} • ${x.year}/${x.semester}`)}</option>`).join('')}`;
 const select=(name,title,arr,required=false)=>`<label>${title}<select name="${name}" ${required?'required':''}>${opts(arr,!required)}</select></label>`;
@@ -30,11 +52,46 @@ function render(){
   const q=collection.questions.find(item=>item.id===questionViewId);
   $('#nav').innerHTML='';
   document.body.classList.add('question-view');
-  const back='./';
-  $('#view').innerHTML=q?`<a href="${back}" class="back-link">← Voltar à plataforma</a><article class="question-detail"><h1>Questão ${esc(q.number)} • ${esc(q.year)}/${esc(q.semester)}</h1><p>${esc(q.institution)} • ${esc(name('disciplines',q.disciplineId))}</p>${clippingHTML(q)}${thematicHTML(q,collection)}<p class="aviso">Minhas anotações e cronômetro serão reorganizados na Etapa 2. Nenhum gabarito é exibido.</p></article>`:'<p>Questão não encontrada no catálogo.</p>';
+  if(!q){$('#view').innerHTML='<p>Questão não encontrada no catálogo.</p>';return;}
+  const ids=confirmedSubjectIds(collection,q);
+  const subjectNames=ids.map(id=>name('subjects',id)).join(' • ')||name('subjects',q.subjectId);
+  const all=buscarQuestoes(collection,questionParams.get('busca')||'',{
+   prova:questionParams.get('prova')||'',materia:questionParams.get('materia')||'',assunto:questionParams.get('assunto')||''
+  });
+  const group=all.some(item=>item.id===q.id)?all:collection.questions.filter(x=>x.year===q.year&&x.semester===q.semester&&x.institution===q.institution);
+  const pos=group.findIndex(item=>item.id===q.id);
+  const questionLink=item=>{if(!item)return '';const url=new URL(window.location.href);url.searchParams.set('questao',item.id);return esc(url.href);};
+  const previous=pos>0?group[pos-1]:null,next=pos>=0?group[pos+1]:null;
+  const reviewEvents=chronological(state.events.filter(x=>x.questionId===q.id&&['Marcar para revisar','Remover revisão'].includes(x.type)));
+  const flagged=reviewEvents[0]?.type==='Marcar para revisar';
+  const history=chronological(state.attempts.filter(x=>x.questionId===q.id));
+  $('#view').innerHTML=`<a href="./" class="back-link">← Voltar à pesquisa</a>
+   <article class="question-detail">
+    <div class="question-heading"><h1>${esc(q.institution)} ${esc(q.year)}/${esc(q.semester)} • Questão ${esc(q.number)}</h1><p>${esc(name('disciplines',q.disciplineId))} • ${esc(subjectNames)}</p></div>
+    ${clippingHTML(q)}
+    <div class="question-actions"><button type="button" id="review-toggle" class="secondary" aria-pressed="${flagged}">${flagged?'✓ Marcada para revisar':'Marcar para revisar'}</button></div>
+    <details id="my-annotations" class="my-annotations">
+     <summary>Minhas anotações <span class="history-count">${history.length} ${history.length===1?'tentativa':'tentativas'}</span></summary>
+     <form id="question-attempt" class="question-attempt">
+      <label class="notes-field">1. Anotações da questão<textarea name="observations" rows="4" placeholder="Raciocínio, dúvidas, fórmulas e observações..."></textarea></label>
+      <fieldset class="time-section"><legend>2. Tempo de resolução</legend>
+       <div class="time-mode"><label><input type="radio" name="timeMode" value="cronometro" checked> Cronômetro</label><label><input type="radio" name="timeMode" value="manual"> Manual</label></div>
+       <div id="clock-mode" class="compact-clock"><output id="timer-counter">00:00:00</output><span id="timer-phase">Não iniciado</span><button type="button" data-timer="start">Iniciar</button><button type="button" data-timer="pause" hidden>Pausar</button><button type="button" data-timer="end" disabled>Encerrar</button><button type="button" data-timer="reset" class="secondary" hidden>Reiniciar</button></div>
+       <div id="manual-mode" class="manual-time" hidden><label>Início <input type="datetime-local" name="startedAt"></label><label>Término <input type="datetime-local" name="endedAt"></label></div>
+      </fieldset>
+      <fieldset class="choice-section"><legend>3. Situação da tentativa</legend><div class="inline-options">${statuses.map((st,i)=>`<label><input type="radio" name="status" value="${esc(st)}" ${i===1?'checked':''}> ${esc(st==='revisar'?'Preciso revisar':st.charAt(0).toLocaleUpperCase('pt-BR')+st.slice(1))}</label>`).join('')}</div></fieldset>
+      <fieldset class="choice-section"><legend>4. Dificuldade encontrada</legend><div class="inline-options">${['fácil','média','difícil'].map((v,i)=>`<label><input type="radio" name="difficulty" value="${esc(v)}" ${i===1?'checked':''}> ${esc(v.charAt(0).toLocaleUpperCase('pt-BR')+v.slice(1))}</label>`).join('')}</div></fieldset>
+      <div class="save-attempt"><h2>5. Salvar registro</h2><button type="submit">Salvar anotações e tentativa</button><small>Registra a data e preserva todas as tentativas anteriores neste navegador.</small></div>
+     </form>
+     <details class="attempt-history"><summary>6. Histórico de anotações e tentativas (${history.length})</summary>${history.length?history.map(a=>`<div class="history-entry"><strong>${esc(new Date(a.date).toLocaleString('pt-BR'))} • ${esc(a.status)}</strong><p>Dificuldade: ${esc(a.difficulty||'Não informada')} • Tempo: ${esc(a.durationSeconds!=null?formatarTempo(a.durationSeconds):a.duration?String(a.duration)+' minutos':'Não informado')}</p>${a.startedAt?`<small>Início: ${esc(new Date(a.startedAt).toLocaleString('pt-BR'))}</small>`:''}${a.endedAt?`<small> • Término: ${esc(new Date(a.endedAt).toLocaleString('pt-BR'))}</small>`:''}${a.pauseCount?`<small> • Pausas: ${esc(a.pauseCount)}</small>`:''}${['observations','reasoning','learned','doubts','concepts','materials'].filter(k=>a[k]).map(k=>`<pre>${esc(a[k])}</pre>`).join('')}</div>`).join(''):'<p>Nenhuma tentativa registrada para esta questão.</p>'}</details>
+    </details>
+    <nav class="question-pager" aria-label="Navegação entre questões"><span>${previous?`<a href="${questionLink(previous)}">← Questão anterior</a>`:''}</span><span>${pos>=0?pos+1:1} de ${group.length}</span><span>${next?`<a href="${questionLink(next)}">Próxima questão →</a>`:''}</span></nav>
+   </article>`;
+  if(timerInterval)clearInterval(timerInterval);
+  timerInterval=setInterval(()=>{if(timer.phase==='running')showTimer();},250);
+  showTimer();
   return;
  }
-
  if(page===1||page===2){const c=page===1?'contests':'disciplines';html+=state[c].map(x=>entry(x.name,`<p>${esc(x.notice?`Edital ${x.notice} • referência informada; PDF do edital não incluído`:'Biblioteca compartilhada')}</p>${x.demo?'<span class="badge">Demonstração</span>':''}`)).join('');html+=form('entity',input('name','Nome','text',true)+(page===1?input('notice','Edital')+input('institution','Instituição')+input('campus','Campus')+input('course','Curso')+input('entry','Ingresso'):''),'Cadastrar');}
  if(page===3){
   html+='<p>31 assuntos cadastrados a partir do edital. Classificação editorial aplicada automaticamente.</p><div class="filters subject-filters">'+select('subjectYear','Ano',[...new Set(state.questions.map(q=>String(q.year)))])+select('subjectSemester','Semestre',['1','2'])+select('subjectDisciplineFilter','Disciplina',state.disciplines)+input('subjectSearch','Buscar assunto')+'</div><section id="frequency" aria-label="Assuntos e frequência"></section><details id="personal-subjects"><summary>Assuntos pessoais e cadastro</summary>';
@@ -97,6 +154,8 @@ function renderStudyResults(){
   const ids=confirmedSubjectIds(collection,q);
   const names=ids.map(id=>name('subjects',id)).join(' • ')||q.theme||'Assunto não informado';
   const url=new URL(window.location.href);url.search='';url.hash='';url.searchParams.set('questao',q.id);
+  url.searchParams.set('busca',studyQuery);
+  for(const [key,value] of Object.entries(studyFilters))if(value)url.searchParams.set(key,value);
   return `<a class="result-item" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer"><strong>${esc(q.institution)} • ${esc(q.year)}/${esc(q.semester)} • Questão ${esc(q.number)}</strong><span>${esc(name('disciplines',q.disciplineId))} • ${esc(names)}</span><small>Abrir questão em nova aba ↗</small></a>`;
  }).join('')+'</div>':'<div class="empty-state"><p>Nenhuma questão corresponde à pesquisa. Tente outro assunto ou ajuste os filtros.</p></div>');
 }
@@ -107,7 +166,31 @@ document.addEventListener('submit',e=>{
  if(e.target.id!=='study-search')return;
  e.preventDefault();studyQuery=$('#study-term').value.trim();searched=Boolean(studyQuery);renderStudyResults();
 });
-document.addEventListener('submit',async e=>{if(e.target.id==='study-search')return;e.preventDefault();
+document.addEventListener('submit',async e=>{if(e.target.id!=='question-attempt')return;e.preventDefault();
+ try{
+  const q=state.questions.find(x=>x.id===questionViewId);
+  if(!q)throw Error('Questão indisponível.');
+  const d=Object.fromEntries(new FormData(e.target));
+  let timing;
+  if(d.timeMode==='cronometro'){
+   if(timer.phase!=='ended')throw Error('Encerre o cronômetro antes de salvar ou escolha o registro manual.');
+   timing={mode:'cronometro',startedAt:timer.startedAt,endedAt:timer.endedAt,durationSeconds:Math.round(timer.accumulated/1000),pauseSeconds:timerPauseSeconds(),pauseCount:timer.pauseCount};
+  }else timing={mode:'manual',startedAt:d.startedAt,endedAt:d.endedAt};
+  const attempt=montarTentativa(q,{...d,...timing,date:new Date().toISOString()});
+  const next=structuredClone(state);
+  next.attempts.push({id:uid(),...attempt});
+  next.events.push({id:uid(),type:'Resolução de questão',date:attempt.date,questionId:q.id,subjectId:q.subjectId,disciplineId:q.disciplineId,duration:attempt.duration,observations:attempt.observations});
+  await save(next);state=next;
+  timer={phase:'idle',startedAt:null,endedAt:null,accumulated:0,segmentStarted:0,pauseStarted:0,pauseMs:0,pauseCount:0};
+  render();$('#my-annotations').open=true;$('#my-annotations .attempt-history').open=true;
+  msg('Anotação e tentativa salvas neste navegador.');
+ }catch(error){msg(error);}
+});
+document.addEventListener('change',e=>{if(e.target.name!=='timeMode'||!questionViewId)return;
+ const manual=e.target.value==='manual';
+ $('#clock-mode').hidden=manual;$('#manual-mode').hidden=!manual;
+});
+document.addEventListener('submit',async e=>{if(['study-search','question-attempt'].includes(e.target.id))return;e.preventDefault();
  try{const f=e.target,d=Object.fromEntries(new FormData(f)),s=structuredClone(state);if(f.id==='entity')s[page===1?'contests':'disciplines'].push({id:uid(),...d});if(f.id==='subject')s.subjects.push({id:uid(),...d,contestIds:[...f.contestIds.selectedOptions].map(o=>o.value)});if(f.id==='note'){const n={id:editing||uid(),...d};const i=s.notes.findIndex(a=>a.id===editing);if(i<0)s.notes.push(n);else s.notes[i]=n;s.events.push({id:uid(),date:new Date().toISOString(),type:'Registro de aprendizagem',subjectId:d.subjectId,disciplineId:s.subjects.find(x=>x.id===d.subjectId).disciplineId,observations:`Anotação: ${d.title}`});editing=null;}
  if(f.id==='attempt'){const q=s.questions.find(q=>q.id===d.questionId);s.attempts.push({id:uid(),...d,date:new Date(d.date).toISOString(),result:'não conferido'});s.events.push({id:uid(),...d,date:new Date(d.date).toISOString(),type:'Resolução de questão',disciplineId:q.disciplineId,subjectId:q.subjectId,difficulties:d.doubts});}
  if(f.id==='event')s.events.push({id:uid(),...d,date:new Date(d.date).toISOString()});
@@ -119,5 +202,25 @@ document.addEventListener('click',e=>{
  const link=e.target.closest('[data-related-subject]');if(!link)return;
  e.preventDefault();openSubject(link.dataset.relatedSubject);
 });
-document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.hasAttribute('data-close-image')){b.closest('dialog').close();}if(b.dataset.enlarge){const q=clippings.get(b.dataset.enlarge);const dialog=document.createElement('dialog');dialog.className='image-dialog';dialog.setAttribute('aria-label',`Imagem ampliada de ${q.id}`);dialog.innerHTML=`<button type="button" data-close-image>Fechar imagem</button><p>Imagem em resolução original. Role para consultar os detalhes.</p><div class="image-scroll"><img src="${esc(clippingURL(q.image))}" alt="Recorte ampliado de ${esc(q.id)}"></div>`;document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();}if(b.dataset.attempt){pendingAttempt=b.dataset.attempt;page=6;render();}if(b.dataset.subjectquestions)openSubject(b.dataset.subjectquestions);if(b.dataset.page!==undefined){page=+b.dataset.page;editing=null;render();msg('');}if(b.id==='export')download('estudos-backup.json',JSON.stringify(state,null,2));if(b.id==='markdown')download('cadernos.md',state.notes.map(n=>`# ${n.title}\n\nAssunto: ${n.subjectId}\n\n${n.body}`).join('\n\n---\n\n'),'text/markdown');if(b.dataset.edit){const n=state.notes.find(n=>n.id===b.dataset.edit);editing=n.id;const f=$('#note');for(const k of ['title','body','subjectId'])f.elements[k].value=n[k];f.scrollIntoView();}if(b.dataset.delete&&confirm('Excluir esta anotação?')){const s=structuredClone(state);s.notes=s.notes.filter(n=>n.id!==b.dataset.delete);await commit(s);}if(b.dataset.setstatus){const s=structuredClone(state);s.subjects.find(x=>x.id===b.dataset.setstatus).status=document.querySelector(`[data-substatus="${CSS.escape(b.dataset.setstatus)}"]`).value;await commit(s);}if(b.dataset.attachment||b.dataset.localpdf){const a=state.attachments.find(a=>a.id===(b.dataset.attachment||b.dataset.localpdf));const blob=await(await fetch(a.data)).blob();const url=URL.createObjectURL(blob);if(b.dataset.localpdf){const q=state.questions.find(q=>q.id===a.questionId);window.open(`${url}#page=${Math.max(1,+q.page||1)}`,'_blank','noopener');}else{const link=document.createElement('a');link.href=url;link.download=a.name;link.click();}setTimeout(()=>URL.revokeObjectURL(url),60000);}if(b.dataset.removeattachment&&confirm('Excluir documento local?')){const s=structuredClone(state);s.attachments=s.attachments.filter(a=>a.id!==b.dataset.removeattachment);await commit(s);}if(b.id==='demo'){const s=structuredClone(state);if(s.contests.some(c=>c.id==='demo-concurso'))throw Error('Demonstração já carregada.');s.contests.push({id:'demo-concurso',name:'DEMONSTRAÇÃO • Concurso fictício',demo:true});s.subjects.push({id:'demo-assunto',name:'DEMONSTRAÇÃO • Assunto de teste',disciplineId:'matematica',contestIds:['demo-concurso'],status:'não iniciado',demo:true});s.questions.push({id:'demo-questao',institution:'DEMONSTRAÇÃO',number:1,year:2026,semester:1,disciplineId:'matematica',subjectId:'demo-assunto',contestIds:['demo-concurso'],classification:'pendente de revisão',originalClassification:'Demonstração',demo:true});await commit(s);}}catch(err){msg(err);}});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{
+ if(b.dataset.timer){
+  if(b.dataset.timer==='start')timerStart();
+  if(b.dataset.timer==='pause')timerPause();
+  if(b.dataset.timer==='end')timerEnd();
+  if(b.dataset.timer==='reset'){timer={phase:'idle',startedAt:null,endedAt:null,accumulated:0,segmentStarted:0,pauseStarted:0,pauseMs:0,pauseCount:0};showTimer();}
+  return;
+ }
+ if(b.id==='review-toggle'){
+  const q=state.questions.find(x=>x.id===questionViewId);
+  if(!q)throw Error('Questão indisponível.');
+  const recent=chronological(state.events.filter(x=>x.questionId===q.id&&['Marcar para revisar','Remover revisão'].includes(x.type)))[0];
+  const next=structuredClone(state);
+  next.events.push({id:uid(),date:new Date().toISOString(),type:recent?.type==='Marcar para revisar'?'Remover revisão':'Marcar para revisar',questionId:q.id,subjectId:q.subjectId,disciplineId:q.disciplineId});
+  await save(next);state=next;
+  const flagged=recent?.type!=='Marcar para revisar';
+  b.setAttribute('aria-pressed',String(flagged));b.textContent=flagged?'✓ Marcada para revisar':'Marcar para revisar';
+  msg(flagged?'Questão marcada para revisão.':'Marcação de revisão removida.');
+  return;
+ }
+if(b.hasAttribute('data-close-image')){b.closest('dialog').close();}if(b.dataset.enlarge){const q=clippings.get(b.dataset.enlarge);const dialog=document.createElement('dialog');dialog.className='image-dialog';dialog.setAttribute('aria-label',`Imagem ampliada de ${q.id}`);dialog.innerHTML=`<button type="button" data-close-image>Fechar imagem</button><p>Imagem em resolução original. Role para consultar os detalhes.</p><div class="image-scroll"><img src="${esc(clippingURL(q.image))}" alt="Recorte ampliado de ${esc(q.id)}"></div>`;document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();}if(b.dataset.attempt){pendingAttempt=b.dataset.attempt;page=6;render();}if(b.dataset.subjectquestions)openSubject(b.dataset.subjectquestions);if(b.dataset.page!==undefined){page=+b.dataset.page;editing=null;render();msg('');}if(b.id==='export')download('estudos-backup.json',JSON.stringify(state,null,2));if(b.id==='markdown')download('cadernos.md',state.notes.map(n=>`# ${n.title}\n\nAssunto: ${n.subjectId}\n\n${n.body}`).join('\n\n---\n\n'),'text/markdown');if(b.dataset.edit){const n=state.notes.find(n=>n.id===b.dataset.edit);editing=n.id;const f=$('#note');for(const k of ['title','body','subjectId'])f.elements[k].value=n[k];f.scrollIntoView();}if(b.dataset.delete&&confirm('Excluir esta anotação?')){const s=structuredClone(state);s.notes=s.notes.filter(n=>n.id!==b.dataset.delete);await commit(s);}if(b.dataset.setstatus){const s=structuredClone(state);s.subjects.find(x=>x.id===b.dataset.setstatus).status=document.querySelector(`[data-substatus="${CSS.escape(b.dataset.setstatus)}"]`).value;await commit(s);}if(b.dataset.attachment||b.dataset.localpdf){const a=state.attachments.find(a=>a.id===(b.dataset.attachment||b.dataset.localpdf));const blob=await(await fetch(a.data)).blob();const url=URL.createObjectURL(blob);if(b.dataset.localpdf){const q=state.questions.find(q=>q.id===a.questionId);window.open(`${url}#page=${Math.max(1,+q.page||1)}`,'_blank','noopener');}else{const link=document.createElement('a');link.href=url;link.download=a.name;link.click();}setTimeout(()=>URL.revokeObjectURL(url),60000);}if(b.dataset.removeattachment&&confirm('Excluir documento local?')){const s=structuredClone(state);s.attachments=s.attachments.filter(a=>a.id!==b.dataset.removeattachment);await commit(s);}if(b.id==='demo'){const s=structuredClone(state);if(s.contests.some(c=>c.id==='demo-concurso'))throw Error('Demonstração já carregada.');s.contests.push({id:'demo-concurso',name:'DEMONSTRAÇÃO • Concurso fictício',demo:true});s.subjects.push({id:'demo-assunto',name:'DEMONSTRAÇÃO • Assunto de teste',disciplineId:'matematica',contestIds:['demo-concurso'],status:'não iniciado',demo:true});s.questions.push({id:'demo-questao',institution:'DEMONSTRAÇÃO',number:1,year:2026,semester:1,disciplineId:'matematica',subjectId:'demo-assunto',contestIds:['demo-concurso'],classification:'pendente de revisão',originalClassification:'Demonstração',demo:true});await commit(s);}}catch(err){msg(err);}});
 try{state=await load();try{publicCatalog=await fetchIFRSCatalog();state=applyCatalog(state,publicCatalog);}catch(e){msg(`Catálogo IFRS indisponível: ${e.message} Seus dados locais foram preservados.`);}try{clippings=await loadClippings();}catch(e){msg(`${e.message} O catálogo e seus registros continuam disponíveis.`);}render();}catch(e){msg(`Não foi possível abrir o armazenamento local: ${e.message}. Verifique as permissões do navegador.`);}
