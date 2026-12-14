@@ -7,3 +7,61 @@
 .compact-filters{border:1px solid #dce3d9;border-radius:8px;padding:8px 12px;margin:12px 0;background:#eef3ec}.compact-filters summary,#personal-subjects>summary{cursor:pointer;font-weight:600}.compact-filters label{margin:4px 0}.compact-filters select{padding:6px}.subject-filters{margin:16px 0}#question-summary{font-size:.9rem;color:#53665c}.frequency-row h2{margin:0}#personal-subjects{margin-top:24px}
 
 .question-steps{background:#fff;border:1px solid #dce3d9;border-radius:12px;padding:16px;margin:12px 0}.question-steps h2{font-size:1.05rem;margin:16px 0 8px}.question-steps h2:first-child{margin-top:0}.navigation-choices{display:flex;gap:8px;flex-wrap:wrap}.navigation-choice{background:#eef3ec;color:#244538;border:1px solid #aabdaf;text-align:left}.navigation-choice.active{background:#215e48;color:#fff;border-color:#215e48;font-weight:700}.question-steps select{max-width:520px}.question-original{margin-top:10px}.question-original p{margin:8px 0}@media(max-width:720px){.question-image{max-height:50vh}.navigation-choice{width:100%}}
+
+/* V0.5: identidade visual própria inspirada na legibilidade das plataformas de questões. */
+:root{color:#28263e;background:#f7f6fc;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:#35146b;color:white;padding:20px 32px;align-items:center}
+header span{color:#e5d9fc}
+nav{background:#f0ebfb;border-right:1px solid #e4dcf5}
+nav button{border-radius:10px;color:#49356f;padding:12px 14px;margin:3px 0}
+nav button:hover{background:#e1d6f7}
+nav button[aria-current=page]{background:#6c37b6;color:white}
+main{max-width:1440px;padding:28px 4vw}
+h1{color:#30135f;font-size:1.85rem}
+h2{color:#38225c}
+.card,article,form{border-color:#e4def0;box-shadow:0 2px 12px rgba(47,24,93,.035)}
+button{background:#6933b3;border:1px solid #6933b3;color:white}
+button:hover{filter:brightness(1.08)}
+button.secondary{background:#f4f0fb;color:#542e89;border-color:#d6caea}
+a{color:#572aa1}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #b99bef;outline-offset:2px}
+.aviso{background:#fbf6e8;color:#755522;border:1px solid #f0e3bc}
+.page-lead{font-size:1.02rem;color:#675d79;max-width:740px}
+.study-search{padding:22px;margin:22px 0 10px;border-radius:16px}
+.study-search label{font-size:1rem;font-weight:700;color:#35215e}
+.study-search-row{display:flex;gap:10px;align-items:center}
+.study-search-row input{flex:1;font-size:1.05rem;padding:13px}
+.study-search-row button{padding:13px 22px}
+.study-filters{background:white;border:1px solid #e4def0;border-radius:12px;padding:12px 18px}
+.study-filters summary{font-weight:650;cursor:pointer;color:#4e3180}
+.study-filter-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;padding-top:14px}
+.study-filter-fields label{font-weight:600}
+.study-filter-fields select{margin-top:8px;font-weight:400}
+.empty-state{text-align:center;color:#6d6581;border:1px dashed #cfc4df;border-radius:16px;padding:48px 18px;margin:24px 0;background:#fcfbff}
+.empty-state h2{margin:0 0 8px}
+.result-heading{margin:24px 0 12px}
+.result-heading h2{margin-bottom:0}
+.result-heading p{margin:4px 0;color:#675d79}
+.result-list{display:grid;gap:10px}
+.result-item{display:grid;gap:5px;padding:16px 20px;text-decoration:none;background:white;border:1px solid #e4def0;border-radius:12px;box-shadow:0 1px 5px rgba(47,24,93,.035)}
+.result-item:hover{border-color:#9f79d7;background:#fbf8ff}
+.result-item strong{color:#3a206b}
+.result-item span{color:#665b76;font-size:.91rem}
+.result-item small{color:#6236a1}
+.related-tools{margin:30px 0 10px;padding:18px;background:#f0ecf9;border-radius:12px}
+.related-tools h2{margin:0 0 6px}
+.related-tools p{margin:0 0 12px}
+.question-view .layout{display:block}
+.question-view nav{display:none}
+.question-view main{max-width:980px;margin:auto}
+.question-detail{padding:26px}
+.question-detail .question-image{max-height:55vh}
+.back-link{display:inline-block;margin:10px 0 18px}
+@media(max-width:720px){
+ main{padding:16px}
+ .study-search-row{flex-direction:column;align-items:stretch}
+ .study-search-row button{width:100%}
+ .study-filter-fields{grid-template-columns:1fr}
+ .empty-state{padding:26px 12px}
+ .result-item{padding:13px}
+}
