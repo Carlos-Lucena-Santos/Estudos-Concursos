@@ -22,6 +22,7 @@ try:
   errors=[]
   page.on("pageerror",lambda error: errors.append(str(error)))
   page.goto("http://127.0.0.1:8125/")
+  expect(page.locator("nav button")).to_have_count(4)
   assert page.locator("nav button").all_text_contents()==["Início","Estudar","Desempenho","Backup e importação"]
   page.locator("nav").get_by_role("button",name="Estudar").click()
   expect(page.locator(".result-item")).to_have_count(0)
