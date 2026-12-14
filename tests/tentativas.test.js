@@ -27,5 +27,5 @@ test('cronômetro desconta pausas e registra horários',()=>{
 test('rejeita horários invertidos, dados inválidos e cronômetro não encerrado',()=>{
  assert.throws(()=>duracaoManual('2026-12-14T12:15','2026-12-14T12:00'),/posterior/);
  assert.throws(()=>montarTentativa(q,{...entrada,status:'inválido'}),/Situação/);
- assert.throws(()=>montarTentativa(q,{...entrada,mode:'cronometro'}),/Encerre/);
+ assert.throws(()=>montarTentativa(q,{...entrada,mode:'cronometro',startedAt:'',endedAt:''}),/Encerre/);
 });
