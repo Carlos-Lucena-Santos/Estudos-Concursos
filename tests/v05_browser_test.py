@@ -48,6 +48,45 @@ try:
   expect(popup.locator(".question-image")).to_be_visible()
   assert popup.locator(".question-image").first.evaluate("(img)=>parseFloat(getComputedStyle(img).maxHeight)") <= 423
   assert page.locator(".result-item").count()==10
+  expect(popup.locator("#my-annotations")).to_be_visible()
+  assert not popup.locator("#my-annotations").evaluate("(element)=>element.open")
+  popup.locator("#my-annotations > summary").click()
+  expect(popup.locator("#question-attempt")).to_be_visible()
+  assert popup.locator(".time-mode input").count()==2
+  assert popup.locator(".inline-options").count()==2
+  assert popup.locator("#timer-counter").inner_text()=="00:00:00"
+  popup.locator("#review-toggle").click()
+  expect(popup.locator("#review-toggle")).to_have_attribute("aria-pressed","true")
+  popup.locator("[name=timeMode][value=manual]").check()
+  popup.locator("[name=startedAt]").fill("2026-12-14T13:00")
+  popup.locator("[name=endedAt]").fill("2026-12-14T13:25")
+  popup.locator("[name=observations]").fill("Registrar minha dúvida sobre a questão.")
+  popup.locator("[name=status][value=revisar]").check()
+  popup.locator("[name=difficulty][value=difícil]").check()
+  popup.locator("#question-attempt button[type=submit]").click()
+  expect(popup.locator("#notice")).to_contain_text("salvas")
+  popup.locator(".attempt-history").evaluate("(element)=>element.open=true")
+  expect(popup.locator(".history-entry")).to_have_count(1)
+  expect(popup.locator(".history-entry").first).to_contain_text("00:25:00")
+  expect(popup.locator(".history-entry").first).to_contain_text("Registrar minha dúvida")
+  popup.reload()
+  expect(popup.locator("#review-toggle")).to_have_attribute("aria-pressed","true")
+  popup.locator("#my-annotations > summary").click()
+  popup.locator(".attempt-history").evaluate("(element)=>element.open=true")
+  expect(popup.locator(".history-entry")).to_have_count(1)
+  popup.locator("[name=observations]").fill("Segunda tentativa")
+  popup.locator('[data-timer=start]').click()
+  popup.wait_for_timeout(1050)
+  popup.locator('[data-timer=pause]').click()
+  expect(popup.locator("#timer-phase")).to_have_text("Pausado")
+  popup.locator('[data-timer=start]').click()
+  popup.wait_for_timeout(1050)
+  popup.locator('[data-timer=end]').click()
+  expect(popup.locator("#timer-phase")).to_have_text("Encerrado")
+  popup.locator("#question-attempt button[type=submit]").click()
+  expect(popup.locator(".history-entry")).to_have_count(2)
+  assert popup.locator(".history-entry").first.inner_text().find("Segunda tentativa")>=0
+  assert popup.locator(".question-pager a").count()>0
   popup.close()
   page.locator("#study-term").fill("assunto_inexistente_zz")
   page.locator("#study-search button").click()
@@ -57,7 +96,7 @@ try:
   expect(page.get_by_role("button",name="Ver tentativas")).to_be_visible()
   assert not errors,errors
   browser.close()
- print("Etapa 1 V0.5: menu, pesquisa, 180 questões, filtros, popup e imagem OK")
+ print("V0.5: busca e tela individual com anotação, tempo, revisão e histórico OK")
 finally:
  server.terminate()
  server.wait(timeout=10)
